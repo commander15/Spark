@@ -1,0 +1,47 @@
+@PACKAGE_INIT@
+
+# List of all libraries included in Spark
+set(SPARK_LIBRARIES "@SPARK_LIBRARIES@")
+
+# Prevent multiple inclusion
+if(TARGET Spark::Spark)
+    return()
+endif()
+
+set(SPARK_FOUND TRUE)
+
+# Include the exported targets from each component
+# These files are installed by each subproject into lib/cmake/<Component>/
+
+# Now include each component's Targets file
+foreach(lib ${SPARK_LIBRARIES})
+    string(TOUPPER ${lib} UPPER_LIB)
+
+    # Path where the <Lib>Targets.cmake is installed
+    include("${CMAKE_CURRENT_LIST_DIR}/${lib}/${lib}Targets.cmake" OPTIONAL RESULT_VARIABLE _spark_${lib}_targets)
+
+    if(NOT _spark_${lib}_targets)
+        set(SPARK_FOUND FALSE)
+        set(SPARK_NOT_FOUND_MESSAGE "Spark component ${lib} Targets not found")
+        return()
+    endif()
+
+    # Create nice Spark:: aliases for convenience
+    if(TARGET ${lib}::${lib})
+        add_library(Spark::${lib} ALIAS ${lib}::${lib})
+    elseif(TARGET ${lib})
+        add_library(Spark::${lib} ALIAS ${lib})
+    endif()
+endforeach()
+
+# Optional: print a nice status message
+include(FeatureSummary)
+set_package_properties(Spark PROPERTIES
+    URL "https://commander15.github.io/Spark"
+    DESCRIPTION "The ultimate Qt framework for RAD!"
+)
+
+check_required_components(Spark)
+
+# Adding macros
+include(${CMAKE_CURRENT_LIST_DIR}/SparkMacros.cmake)

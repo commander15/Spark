@@ -1,0 +1,157 @@
+name: CI/CD
+
+on:
+  push:
+    tags:
+      - "v[0-9]+.[0-9]+.[0-9]+"
+  workflow_dispatch:  # Enables manual trigger from GitHub UI
+
+env:
+  PACKAGE_NAME: Spark
+  PACKAGE_VERSION: 1.0.0
+  QT_VERSION: 6.9.0
+  QT_MODULES: 
+  BUILD_DIR: ${{ github.workspace }}/build
+  CMAKE_CONFIGURE_ARGS: 
+  PARALLEL: 4
+
+jobs:
+  build:
+    strategy:
+      matrix:
+        include:
+          - platform: Windows
+            os: windows-2022
+            host: windows
+            arch: win64_msvc2019_64
+            target: desktop
+            cmake-args: 
+            pm: choco
+            dependencies: doxygen.install
+
+          - platform: Linux
+            os: ubuntu-24.04
+            host: linux
+            arch: gcc_64
+            target: desktop
+            cmake-args: 
+            pm: sudo apt
+            dependencies: doxygen
+
+    runs-on: ${{matrix.os}}
+
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+
+      - name: Setup MSVC (Windows only)
+        if: ${{ matrix.platform == 'Windows' }}
+        uses: ilammy/msvc-dev-cmd@v1
+        with:
+          arch: x64
+
+      - name: Install Qt
+        uses: jurplel/install-qt-action@v4
+        with:
+          version: ${{ env.QT_VERSION }}
+          host: ${{ matrix.host }}
+          target: ${{ matrix.target }}
+          arch: ${{ matrix.arch }}
+          modules: ${{ env.QT_MODULES }}
+
+      - name: Install dependencies (PM)
+        run: ${{ matrix.pm }} install -y ${{ matrix.dependencies }}
+
+      - name: Configure CMake
+        run: cmake -S ${{ github.workspace }} -B ${{ env.BUILD_DIR }}  ${{ env.CMAKE_CONFIGURE_ARGS }} ${{ matrix.cmake-args }} -G Ninja -DCMAKE_BUILD_TYPE=Release
+
+      - name: Build
+        run: cmake --build ${{ env.BUILD_DIR }} --target all --parallel ${{ env.PARALLEL }}
+        
+      - name: Test
+        env:
+          CTEST_OUTPUT_ON_FAILURE: ON
+        run: cmake --build ${{ env.BUILD_DIR }} --target test
+        
+      - name: Package
+        run: cmake --build ${{ env.BUILD_DIR }} --target package --parallel ${{ env.PARALLEL }}
+
+      - name: Upload Artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: ${{ env.PACKAGE_NAME }}-${{ env.PACKAGE_VERSION }}-${{ matrix.platform }}
+          path: |
+            ${{ env.BUILD_DIR }}/packages/*.zip
+            ${{ env.BUILD_DIR }}/packages/*.tar.gz
+            ${{ env.BUILD_DIR }}/packages/*.deb
+            ${{ env.BUILD_DIR }}/packages/*.rpm
+            ${{ env.BUILD_DIR }}/packages/*.exe
+            
+      - name: Upload documentation files (Linux only)
+        if: ${{ matrix.platform == 'Linux' }}
+        uses: actions/upload-pages-artifact@v3
+        with:
+          path: ${{ env.BUILD_DIR }}/doc/doxygen/html
+
+  release:
+    if: ${{github.event_name != 'workflow_dispatch'}}
+    runs-on: ubuntu-24.04
+    needs: build
+    permissions:
+      contents: write
+
+    steps:
+      - name: Download release note
+        run: wget https://raw.githubusercontent.com/${{ github.repository }}/refs/heads/main/notes/RELEASE-${{ env.PACKAGE_VERSION }}.md
+
+      - name: Download artifacts
+        uses: actions/download-artifact@v4
+        with:
+          pattern: "${{ env.PACKAGE_NAME }}-${{ env.PACKAGE_VERSION }}-*"
+          path: "binaries"
+          merge-multiple: true
+
+      - name: Release
+        uses: softprops/action-gh-release@v2
+        with:
+          name: ${{ env.PACKAGE_NAME }} ${{ env.PACKAGE_VERSION }}
+          body_path: ${{ github.workspace }}/RELEASE-${{ env.PACKAGE_VERSION }}.md
+          tag_name: v${{ env.PACKAGE_VERSION }}
+          files: "binaries/*.*"
+          make_latest: true
+          
+  deploy:
+    if: ${{ github.event_name != 'workflow_dispatch' }}
+    needs: build
+    runs-on: ubuntu-24.04
+    
+    permissions:
+      pages: write      # to deploy to Pages
+      id-token: write   # to verify the deployment originates from an appropriate source
+    
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+      
+    steps:
+      - name: Deploy to GitHub Pages
+        id: deployment
+        uses: actions/deploy-pages@v4        
+          
+  notify:
+    needs: release
+    runs-on: ubuntu-24.04
+    
+    steps:
+      - name: Send mails
+        uses: dawidd6/action-send-mail@v3
+        continue-on-error: true
+        with:
+          server_address: ${{ secrets.MAIL_SERVER_ADDRESS }}
+          server_port: ${{ secrets.MAIL_SERVER_PORT }}
+          username: ${{ secrets.MAIL_ADDRESS }}
+          password: ${{ secrets.MAIL_PASSWORD }}
+          subject: ${{ env.PACKAGE_NAME }} ${{ env.PACKAGE_VERSION }} released !
+          from: ${{ secrets.MAIL_AUTHOR }}
+          to: ${{ secrets.MAIL_RECEIVERS }}
+          body: "Hello, ${{ env.PACKAGE_NAME }} ${{ env.PACKAGE_VERSION }} has just been released, look at the new features !\n\n# \n\n\nDownload and try: https://github.com/${{ github.repository }}/releases/latest"

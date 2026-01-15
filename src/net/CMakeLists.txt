@@ -1,0 +1,5 @@
+if (SPARK_BUILD_ORM)
+    spark_add_module(Net DEPENDENCIES ORM RestLink)
+else()
+    spark_add_module(Net DEPENDENCIES RestLink)
+endif()

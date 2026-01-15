@@ -1,0 +1,9 @@
+libdir=@CMAKE_INSTALL_FULL_LIBDIR@
+includedir=@CMAKE_INSTALL_FULL_INCLUDEDIR@
+
+Name: Spark
+Description: Spark Framework
+Version: @PROJECT_VERSION@
+URL: https://github.com/commander15/Spark
+Libs: -L${libdir} -lSparkCore
+Cflags: -I${includedir} -DBUILD_SHARED_LIBS=@BUILD_SHARED_LIBS_FLAG@
