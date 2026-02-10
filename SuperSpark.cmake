@@ -16,10 +16,21 @@ spark_init(
         QT_QMAKE_EXECUTABLE
 )
 
-include(SparkDependencies.cmake)
+foreach (dep ${SPARK_DEPENDENCIES})
+    spark_dep_get(${dep})
+
+    spark_go(${NAME} ${VERSION}
+        GIT_REPO ${GIT_REPO}
+        GIT_TAG  ${GIT_TAG}
+        DEPENDENCIES ${DEPENDENCIES}
+        CMAKE_ARGS ${CMAKE_ARGS}
+    )
+endforeach()
 
 find_package(Spark COMPONENTS Core ORM Net Widgets PATHS ${TMP_INSTALL_PREFIX})
 if (NOT Spark_FOUND)
-    message(FATAL_ERROR "Spark can't find all it components !")
-    return()
+    message(WARNING "Spark can't find all it components !")
+    set(SPARK_BUILD_ORM OFF)
+    set(SPARK_BUILD_NET OFF)
+    set(SPARK_BUILD_WIDGETS OFF)
 endif()

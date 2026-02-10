@@ -32,9 +32,9 @@ function(spark_init)
     _spark_call(install_libs)
 endfunction()
 
-function(spark_lib name version)
+function(spark_go name version)
     set(options)
-    set(oneValueArgs)
+    set(oneValueArgs GIT_REPO GIT_TAG)
     set(multiValueArgs DEPENDENCIES CMAKE_ARGS)
     cmake_parse_arguments(ARG "${options}" "${oneValueArgs}" "${multiValueArgs}" ${ARGN})
 
@@ -50,8 +50,8 @@ function(spark_lib name version)
     file(DOWNLOAD ${REPO_README} ${README_FILE})
 
     ExternalProject_Add(${name}
-        GIT_REPOSITORY https://github.com/${REPO_GIT}
-        GIT_TAG v${version}
+        GIT_REPOSITORY ${ARG_GIT_REPO}
+        GIT_TAG ${ARG_GIT_TAG}
         CMAKE_CACHE_ARGS
             -D${MACRO}_BUILD_TRANSLATIONS:BOOL=${SPARK_BUILD_TRANSLATIONS}
             -D${MACRO}_BUILD_TESTS:BOOL=${SPARK_BUILD_TESTS}
@@ -99,7 +99,9 @@ function(_spark_build_gtest)
 endfunction()
 
 function(_spark_build_super_module)
-    spark_lib(Spark 1.0.0
+    return()
+
+    spark_go(Spark 1.0.0
         DEPENDENCIES ${SPARK_LIBRARIES}
         CMAKE_ARGS
             -DSPARK_SUPER_HERO:BOOL=OFF

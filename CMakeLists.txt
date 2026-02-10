@@ -106,6 +106,7 @@ spark_dep(
 
 spark_dep(
     QEloquent 1.1.0
+    GIT_TAG 57a7db5
     QT_MODULES Sql
     USED_BY ORM
 )
